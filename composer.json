@@ -1,0 +1,57 @@
+{
+    "name": "rikymds/magika-php",
+    "description": "Detect the real type of a file from PHP with Google's Magika AI model. Works on shared hosting: no exec(), no native binary, automatic finfo fallback.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "magika",
+        "file type",
+        "file type detection",
+        "mime type",
+        "upload validation",
+        "content type",
+        "finfo",
+        "magic bytes",
+        "shared hosting",
+        "security"
+    ],
+    "homepage": "https://github.com/RikyMds/magika-php",
+    "authors": [
+        {
+            "name": "Riky",
+            "homepage": "https://arevoscanner.arevo.net"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/RikyMds/magika-php/issues",
+        "source": "https://github.com/RikyMds/magika-php"
+    },
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5 || ^11.0"
+    },
+    "suggest": {
+        "ext-fileinfo": "Fallback detection when Magika is not available"
+    },
+    "autoload": {
+        "psr-4": {
+            "RikyMds\\Magika\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "RikyMds\\Magika\\Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/magika-check"
+    ],
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

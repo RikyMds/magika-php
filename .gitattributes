@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.php diff=php
+bin/magika-check text eol=lf
+scripts/*.sh text eol=lf
+
+# Not needed when installed with Composer.
+/.github export-ignore
+/tests export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/phpunit.xml.dist export-ignore

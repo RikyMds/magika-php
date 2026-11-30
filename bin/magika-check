@@ -1,0 +1,144 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Checks that Magika can run from PHP on this server, step by step.
+ *
+ *   vendor/bin/magika-check --python=/home/user/magika/python/bin/python3
+ *   MAGIKA_PYTHON=/path/to/python3 vendor/bin/magika-check
+ *
+ * Exit code 0 if everything works, 1 otherwise.
+ */
+
+foreach ([__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        break;
+    }
+}
+
+use RikyMds\Magika\FileTypeDetector;
+use RikyMds\Magika\Magika;
+use RikyMds\Magika\MagikaException;
+
+$options = getopt('', ['python:', 'timeout:', 'help']);
+if (isset($options['help'])) {
+    fwrite(STDOUT, "Usage: magika-check [--python=PATH] [--timeout=SECONDS]\n"
+        . "PATH defaults to the MAGIKA_PYTHON environment variable.\n");
+    exit(0);
+}
+$python = (string) ($options['python'] ?? getenv('MAGIKA_PYTHON') ?: '');
+$timeout = (float) ($options['timeout'] ?? 20);
+
+$failed = false;
+$ok = static function (string $msg): void { fwrite(STDOUT, "[ OK ] {$msg}\n"); };
+$warn = static function (string $msg): void { fwrite(STDOUT, "[WARN] {$msg}\n"); };
+$fail = static function (string $msg) use (&$failed): void { $failed = true; fwrite(STDOUT, "[FAIL] {$msg}\n"); };
+
+// 1. PHP
+$ok('PHP ' . PHP_VERSION . ' (' . PHP_OS_FAMILY . ')');
+if (function_exists('proc_open')) {
+    $ok('proc_open() is enabled');
+} else {
+    $fail('proc_open() is disabled (disable_functions). Magika cannot run; ask your host or use finfo only.');
+}
+$disabled = array_filter(array_map('trim', explode(',', (string) ini_get('disable_functions'))));
+$blocked = array_values(array_intersect(['exec', 'shell_exec', 'system', 'passthru'], $disabled));
+if ($blocked) {
+    $ok('Disabled but not needed: ' . implode(', ', $blocked));
+}
+class_exists(finfo::class) ? $ok('ext-fileinfo is loaded (fallback available)') : $warn('ext-fileinfo is not loaded: no fallback if Magika fails');
+
+// 2. Python
+if ($python === '') {
+    $fail('No Python given. Use --python=PATH or set MAGIKA_PYTHON.');
+    exit(1);
+}
+if (!is_file($python)) {
+    $fail("Python not found at {$python}");
+    exit(1);
+}
+$ok("Python found at {$python}");
+
+if (function_exists('proc_open')) {
+    $code = 'import sys, platform; print(sys.version.split()[0]); print(" ".join(platform.libc_ver()) or "-")';
+    $proc = @proc_open([$python, '-c', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (is_resource($proc)) {
+        $out = trim((string) stream_get_contents($pipes[1]));
+        $err = trim((string) stream_get_contents($pipes[2]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+        $lines = explode("\n", $out);
+        $version = $lines[0] ?? '';
+        if ($exit === 0 && version_compare($version, '3.8', '>=')) {
+            $ok("Python {$version}, libc: " . trim($lines[1] ?? '-'));
+        } elseif ($exit === 0) {
+            $fail("Python {$version} is too old: Magika needs 3.8 or newer. See docs/shared-hosting.md");
+        } else {
+            $fail('Python does not run: ' . ($err !== '' ? $err : "exit code {$exit}"));
+        }
+    } else {
+        $fail('Cannot start Python with proc_open()');
+    }
+}
+if ($failed) {
+    exit(1);
+}
+
+// 3. Magika
+$magika = new Magika($python, $timeout);
+try {
+    $v = $magika->version();
+    $ok(sprintf('magika %s loaded (model %s)', $v['magika_version'] ?? '?', $v['model'] ?? '?'));
+} catch (MagikaException $e) {
+    $fail($e->getMessage());
+    if ($e->stderr() !== '') {
+        fwrite(STDOUT, '       ' . str_replace("\n", "\n       ", $e->stderr()) . "\n");
+    }
+    if (str_contains($e->stderr(), 'Resource temporarily unavailable')) {
+        fwrite(STDOUT, "       Thread limit reached. The bundled helper forces one thread; if you use your own, see docs/shared-hosting.md\n");
+    }
+    exit(1);
+}
+
+// 4. A real detection: a PNG that pretends to be a PDF, and a CSV.
+$dir = sys_get_temp_dir() . '/magika-check-' . bin2hex(random_bytes(4));
+@mkdir($dir);
+$fake = $dir . '/invoice.pdf';
+$csv = $dir . '/data.csv';
+file_put_contents($fake, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+file_put_contents($csv, "id,name,price\n1,apple,0.5\n2,pear,0.7\n3,plum,0.9\n4,kiwi,0.4\n");
+
+$start = microtime(true);
+$detector = new FileTypeDetector($magika);
+$results = $detector->detectMany([$fake => 'invoice.pdf', $csv => 'data.csv']);
+$elapsed = microtime(true) - $start;
+@unlink($fake);
+@unlink($csv);
+@rmdir($dir);
+
+if ($detector->lastError()) {
+    $fail('Detection failed: ' . $detector->lastError()->getMessage());
+    exit(1);
+}
+$r = $results[$fake];
+if ($r->detector === 'magika' && $r->label === 'png' && $r->extensionMatches === false) {
+    $ok("PNG named invoice.pdf -> {$r->label} ({$r->confidence}%), extension mismatch detected");
+} else {
+    $fail('Unexpected result for a PNG named .pdf: ' . json_encode($r->toArray()));
+}
+$c = $results[$csv];
+if ($c->label === 'csv' && $c->extensionMatches === true) {
+    $ok("data.csv -> {$c->label} ({$c->confidence}%)");
+} else {
+    $warn('data.csv detected as ' . ($c->label ?? 'unknown') . ' (small samples can be ambiguous)');
+}
+
+$msg = sprintf('Two files in %.2f s (one Python process, model load included)', $elapsed);
+$elapsed < 3 ? $ok($msg) : $warn($msg . ': slow, consider a higher timeout');
+
+fwrite(STDOUT, $failed ? "\nSome checks failed.\n" : "\nMagika works on this server.\n");
+exit($failed ? 1 : 0);
