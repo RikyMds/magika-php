@@ -50,7 +50,7 @@ Este paquete resuelve cada punto: habla con el paquete de Python de Magika media
 
 - PHP 8.1 o superior con `proc_open()` habilitado.
 - `ext-fileinfo` (recomendada, para el respaldo).
-- Python 3.8+ con el paquete [`magika`](https://pypi.org/project/magika/) (unos 300 MB con sus dependencias). En Linux hace falta glibc 2.28 o superior. Sin Magika el paquete sigue funcionando, solo con `finfo`.
+- Python 3.8+ (las pruebas automáticas usan de 3.10 a 3.14) con el paquete [`magika`](https://pypi.org/project/magika/) (unos 300 MB con sus dependencias). En Linux hace falta glibc 2.28 o superior. Sin Magika el paquete sigue funcionando, solo con `finfo`.
 
 ## Instalación
 

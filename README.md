@@ -50,7 +50,7 @@ This package solves each of those: it talks to Magika's Python package through `
 
 - PHP 8.1 or newer with `proc_open()` enabled.
 - `ext-fileinfo` (recommended, for the fallback).
-- Python 3.8+ with the [`magika`](https://pypi.org/project/magika/) package (about 300 MB with its dependencies). Linux servers need glibc 2.28 or newer for Magika's and onnxruntime's wheels. Without Magika, the package still works, using `finfo` only.
+- Python 3.8+ (CI tests 3.10 to 3.14) with the [`magika`](https://pypi.org/project/magika/) package (about 300 MB with its dependencies). Linux servers need glibc 2.28 or newer for Magika's and onnxruntime's wheels. Without Magika, the package still works, using `finfo` only.
 
 ## Installation
 
